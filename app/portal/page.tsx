@@ -1,4 +1,4 @@
-import { currentUser } from "@clerk/nextjs/server";
+import { auth, currentUser } from "@clerk/nextjs/server";
 import { neon } from "@neondatabase/serverless";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -8,6 +8,7 @@ import TrafficOverview from "../components/TrafficOverview";
 import MarketPricingWidget from "../components/MarketPricingWidget";
 
 export default async function ClientPortal() {
+  await auth.protect();
   const user = await currentUser();
   if (!user) redirect("/");
 
