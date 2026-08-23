@@ -1,4 +1,4 @@
-'use client';
+"use client";
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -10,7 +10,7 @@ export default function AuditModal() {
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
-  
+
   const [formData, setFormData] = useState({
     businessType: "Restaurant / Cafe / Bakery",
     mainPainPoint: "Missed phone calls & empty tables",
@@ -23,8 +23,8 @@ export default function AuditModal() {
     phone: "",
   });
 
-  const handleNext = () => setStep(prev => prev + 1);
-  const handlePrev = () => setStep(prev => prev - 1);
+  const handleNext = () => setStep((prev) => prev + 1);
+  const handlePrev = () => setStep((prev) => prev - 1);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -90,36 +90,55 @@ export default function AuditModal() {
                   <span>{Math.round((step / 5) * 100)}%</span>
                 </div>
                 <div className="w-full bg-white/10 h-1.5 rounded-full overflow-hidden">
-                  <div 
+                  <div
                     className="bg-teal-500 h-full transition-all duration-300"
                     style={{ width: `${(step / 5) * 100}%` }}
                   />
                 </div>
               </div>
 
-              <form onSubmit={step === 5 ? handleSubmit : (e) => { e.preventDefault(); handleNext(); }}>
-                
+              <form
+                onSubmit={
+                  step === 5
+                    ? handleSubmit
+                    : (e) => {
+                        e.preventDefault();
+                        handleNext();
+                      }
+                }
+              >
                 {/* STEP 1: Business Profile */}
                 {step === 1 && (
-                  <motion.div initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} className="space-y-4">
-                    <h2 className="text-xl md:text-2xl font-bold text-white mb-1">What type of business do you run?</h2>
-                    <p className="text-gray-400 text-sm mb-4">This helps us benchmark your digital stack against top-performing competitors.</p>
-                    
+                  <motion.div
+                    initial={{ opacity: 0, x: 10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    className="space-y-4"
+                  >
+                    <h2 className="text-xl md:text-2xl font-bold text-white mb-1">
+                      What type of business do you run?
+                    </h2>
+                    <p className="text-gray-400 text-sm mb-4">
+                      This helps us benchmark your digital stack against
+                      top-performing competitors.
+                    </p>
+
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       {[
                         "Restaurant / Cafe / Bakery",
                         "Bar / Nightlife / Lounge",
                         "Salon / Spa / Wellness",
-                        "Local Service / Contractor"
+                        "Local Service / Contractor",
                       ].map((type) => (
                         <button
                           type="button"
                           key={type}
-                          onClick={() => setFormData({ ...formData, businessType: type })}
+                          onClick={() =>
+                            setFormData({ ...formData, businessType: type })
+                          }
                           className={`p-4 rounded-xl border text-left text-sm font-medium transition-all cursor-pointer ${
                             formData.businessType === type
-                              ? 'bg-teal-500/10 border-teal-500 text-white shadow-[0_0_15px_rgba(20,184,166,0.2)]'
-                              : 'bg-white/5 border-white/10 text-gray-300 hover:border-white/20'
+                              ? "bg-teal-500/10 border-teal-500 text-white shadow-[0_0_15px_rgba(20,184,166,0.2)]"
+                              : "bg-white/5 border-white/10 text-gray-300 hover:border-white/20"
                           }`}
                         >
                           {type}
@@ -139,25 +158,36 @@ export default function AuditModal() {
 
                 {/* STEP 2: Monthly Foot Traffic / Volume */}
                 {step === 2 && (
-                  <motion.div initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} className="space-y-4">
-                    <h2 className="text-xl md:text-2xl font-bold text-white mb-1">What is your approximate monthly customer volume?</h2>
-                    <p className="text-gray-400 text-sm mb-4">Allows us to calculate your exact revenue leakage from missed calls and third-party fees.</p>
-                    
+                  <motion.div
+                    initial={{ opacity: 0, x: 10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    className="space-y-4"
+                  >
+                    <h2 className="text-xl md:text-2xl font-bold text-white mb-1">
+                      What is your approximate monthly customer volume?
+                    </h2>
+                    <p className="text-gray-400 text-sm mb-4">
+                      Allows us to calculate your exact revenue leakage from
+                      missed calls and third-party fees.
+                    </p>
+
                     <div className="space-y-3">
                       {[
                         "Under 1,000 customers / month",
                         "1,000 - 5,000 customers / month",
                         "5,000 - 15,000 customers / month",
-                        "15,000+ customers / month (Multi-location)"
+                        "15,000+ customers / month (Multi-location)",
                       ].map((vol) => (
                         <button
                           type="button"
                           key={vol}
-                          onClick={() => setFormData({ ...formData, monthlyVolume: vol })}
+                          onClick={() =>
+                            setFormData({ ...formData, monthlyVolume: vol })
+                          }
                           className={`w-full p-4 rounded-xl border text-left text-sm font-medium transition-all cursor-pointer ${
                             formData.monthlyVolume === vol
-                              ? 'bg-teal-500/10 border-teal-500 text-white shadow-[0_0_15px_rgba(20,184,166,0.2)]'
-                              : 'bg-white/5 border-white/10 text-gray-300 hover:border-white/20'
+                              ? "bg-teal-500/10 border-teal-500 text-white shadow-[0_0_15px_rgba(20,184,166,0.2)]"
+                              : "bg-white/5 border-white/10 text-gray-300 hover:border-white/20"
                           }`}
                         >
                           {vol}
@@ -187,25 +217,39 @@ export default function AuditModal() {
 
                 {/* STEP 3: Current Website & Tech Status */}
                 {step === 3 && (
-                  <motion.div initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} className="space-y-4">
-                    <h2 className="text-xl md:text-2xl font-bold text-white mb-1">How would you rate your current digital setup?</h2>
-                    <p className="text-gray-400 text-sm mb-4">Be honest—how well does your website convert mobile visitors into paying customers?</p>
-                    
+                  <motion.div
+                    initial={{ opacity: 0, x: 10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    className="space-y-4"
+                  >
+                    <h2 className="text-xl md:text-2xl font-bold text-white mb-1">
+                      How would you rate your current digital setup?
+                    </h2>
+                    <p className="text-gray-400 text-sm mb-4">
+                      Be honest—how well does your website convert mobile
+                      visitors into paying customers?
+                    </p>
+
                     <div className="space-y-3">
                       {[
                         "Outdated / Slow legacy website (Hard to update or read on mobile)",
                         "Decent website, but zero automated back-office or review tools",
                         "Relying heavily on DoorDash, Yelp, or third-party apps taking 30% fees",
-                        "Fully custom setup, looking to optimize speed and conversion rates"
+                        "Fully custom setup, looking to optimize speed and conversion rates",
                       ].map((status) => (
                         <button
                           type="button"
                           key={status}
-                          onClick={() => setFormData({ ...formData, currentWebsiteStatus: status })}
+                          onClick={() =>
+                            setFormData({
+                              ...formData,
+                              currentWebsiteStatus: status,
+                            })
+                          }
                           className={`w-full p-4 rounded-xl border text-left text-xs sm:text-sm font-medium transition-all cursor-pointer ${
                             formData.currentWebsiteStatus === status
-                              ? 'bg-teal-500/10 border-teal-500 text-white shadow-[0_0_15px_rgba(20,184,166,0.2)]'
-                              : 'bg-white/5 border-white/10 text-gray-300 hover:border-white/20'
+                              ? "bg-teal-500/10 border-teal-500 text-white shadow-[0_0_15px_rgba(20,184,166,0.2)]"
+                              : "bg-white/5 border-white/10 text-gray-300 hover:border-white/20"
                           }`}
                         >
                           {status}
@@ -235,25 +279,35 @@ export default function AuditModal() {
 
                 {/* STEP 4: Core Bottleneck */}
                 {step === 4 && (
-                  <motion.div initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} className="space-y-4">
-                    <h2 className="text-xl md:text-2xl font-bold text-white mb-1">What is your biggest operational frustration?</h2>
-                    <p className="text-gray-400 text-sm mb-4">Where do you want our AI automation to step in first?</p>
-                    
+                  <motion.div
+                    initial={{ opacity: 0, x: 10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    className="space-y-4"
+                  >
+                    <h2 className="text-xl md:text-2xl font-bold text-white mb-1">
+                      What is your biggest operational frustration?
+                    </h2>
+                    <p className="text-gray-400 text-sm mb-4">
+                      Where do you want our AI automation to step in first?
+                    </p>
+
                     <div className="space-y-3">
                       {[
                         "Missed phone calls & empty tables during off-peak hours",
                         "Low Google review volume & bad local search positioning",
                         "Never capturing customer data for repeat marketing / SMS win-backs",
-                        "Managing menu changes, pricing, and QR codes manually"
+                        "Managing menu changes, pricing, and QR codes manually",
                       ].map((pain) => (
                         <button
                           type="button"
                           key={pain}
-                          onClick={() => setFormData({ ...formData, mainPainPoint: pain })}
+                          onClick={() =>
+                            setFormData({ ...formData, mainPainPoint: pain })
+                          }
                           className={`w-full p-4 rounded-xl border text-left text-xs sm:text-sm font-medium transition-all cursor-pointer ${
                             formData.mainPainPoint === pain
-                              ? 'bg-teal-500/10 border-teal-500 text-white shadow-[0_0_15px_rgba(20,184,166,0.2)]'
-                              : 'bg-white/5 border-white/10 text-gray-300 hover:border-white/20'
+                              ? "bg-teal-500/10 border-teal-500 text-white shadow-[0_0_15px_rgba(20,184,166,0.2)]"
+                              : "bg-white/5 border-white/10 text-gray-300 hover:border-white/20"
                           }`}
                         >
                           {pain}
@@ -283,15 +337,29 @@ export default function AuditModal() {
 
                 {/* STEP 5: Open Response & Contact Info */}
                 {step === 5 && (
-                  <motion.div initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} className="space-y-4">
-                    <h2 className="text-xl md:text-2xl font-bold text-white mb-1">Any specific goals or details to share?</h2>
-                    <p className="text-gray-400 text-sm mb-3">Tell us in your own words what you want your digital presence to achieve.</p>
-                    
+                  <motion.div
+                    initial={{ opacity: 0, x: 10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    className="space-y-4"
+                  >
+                    <h2 className="text-xl md:text-2xl font-bold text-white mb-1">
+                      Any specific goals or details to share?
+                    </h2>
+                    <p className="text-gray-400 text-sm mb-3">
+                      Tell us in your own words what you want your digital
+                      presence to achieve.
+                    </p>
+
                     <textarea
                       rows={3}
                       placeholder="e.g. We want to stop losing catering orders on weekends and push more people to order directly instead of through DoorDash..."
                       value={formData.customNotes}
-                      onChange={(e) => setFormData({ ...formData, customNotes: e.target.value })}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          customNotes: e.target.value,
+                        })
+                      }
                       className="w-full bg-white/5 border border-white/10 rounded-xl p-3.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-teal-500 transition-colors resize-none"
                     />
 
@@ -301,14 +369,21 @@ export default function AuditModal() {
                           required
                           placeholder="Your Name"
                           value={formData.name}
-                          onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                          onChange={(e) =>
+                            setFormData({ ...formData, name: e.target.value })
+                          }
                           className="bg-white/5 border border-white/10 rounded-xl p-3.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-teal-500 transition-colors"
                         />
                         <input
                           required
                           placeholder="Business Name"
                           value={formData.business}
-                          onChange={(e) => setFormData({ ...formData, business: e.target.value })}
+                          onChange={(e) =>
+                            setFormData({
+                              ...formData,
+                              business: e.target.value,
+                            })
+                          }
                           className="bg-white/5 border border-white/10 rounded-xl p-3.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-teal-500 transition-colors"
                         />
                       </div>
@@ -318,7 +393,9 @@ export default function AuditModal() {
                           type="email"
                           placeholder="Business Email"
                           value={formData.email}
-                          onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                          onChange={(e) =>
+                            setFormData({ ...formData, email: e.target.value })
+                          }
                           className="bg-white/5 border border-white/10 rounded-xl p-3.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-teal-500 transition-colors"
                         />
                         <input
@@ -326,7 +403,9 @@ export default function AuditModal() {
                           type="tel"
                           placeholder="Mobile Phone"
                           value={formData.phone}
-                          onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                          onChange={(e) =>
+                            setFormData({ ...formData, phone: e.target.value })
+                          }
                           className="bg-white/5 border border-white/10 rounded-xl p-3.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-teal-500 transition-colors"
                         />
                       </div>
@@ -346,12 +425,13 @@ export default function AuditModal() {
                         type="submit"
                         className="flex-1 bg-teal-500 hover:bg-teal-400 text-black font-extrabold py-4 rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shadow-[0_0_20px_rgba(20,184,166,0.3)]"
                       >
-                        {loading ? "Generating Diagnostic..." : "Get Custom Audit 🚀"}
+                        {loading
+                          ? "Generating Diagnostic..."
+                          : "Get Custom Audit 🚀"}
                       </button>
                     </div>
                   </motion.div>
                 )}
-
               </form>
             </div>
           ) : (
@@ -365,7 +445,12 @@ export default function AuditModal() {
                 Diagnostic Complete
               </h2>
               <p className="text-gray-400 text-sm mb-6 leading-relaxed">
-                We have logged your inputs for <span className="text-white font-bold">{formData.business || 'your business'}</span>. Our engineers are reviewing your custom notes and metrics now. Expect your video audit within 24 hours.
+                We have logged your inputs for{" "}
+                <span className="text-white font-bold">
+                  {formData.business || "your business"}
+                </span>
+                . Our engineers are reviewing your custom notes and metrics now.
+                Expect your video audit within 24 hours.
               </p>
               <button
                 onClick={closeAuditModal}

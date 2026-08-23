@@ -1,3 +1,4 @@
+import { ClerkProvider } from '@clerk/nextjs';
 import "./globals.css";
 import type { Metadata } from "next";
 import { ModalProvider } from "./context/ModalContext";
@@ -16,15 +17,17 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className="scroll-smooth scroll-pt-28">
-      <body className="bg-[#050505] text-white antialiased">
-        <RouteResetGuard />
-        <ModalProvider>
-          {children}
-          <AuditModal />
-          <SidePanel />
-        </ModalProvider>
-      </body>
-    </html>
+    <ClerkProvider>
+      <html lang="en" className="scroll-smooth scroll-pt-28">
+        <body className="bg-[#050505] text-white antialiased">
+          <RouteResetGuard />
+          <ModalProvider>
+            {children}
+            <AuditModal />
+            <SidePanel />
+          </ModalProvider>
+        </body>
+      </html>
+    </ClerkProvider>
   );
 }
