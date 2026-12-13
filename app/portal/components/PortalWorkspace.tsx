@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useState, useTransition, useRef } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -22,48 +22,54 @@ import {
   TrendingUp,
   ShieldCheck,
   Zap,
-  Phone,
-  Mail,
   DollarSign,
   Menu,
   ChevronRight,
   Copy,
   Check,
+  Briefcase,
+  CheckSquare,
+  Settings,
+  Download,
+  Upload,
+  Edit3,
+  Award,
+  PhoneCall,
+  Radar,
 } from 'lucide-react';
 import NetaviseLogo from '../../components/NetaviseLogo';
+import CustomerEditDrawer, {
+  calculateHealthScore,
+  type CRMCustomer,
+  type CRMActivity,
+} from './CustomerEditDrawer';
+import {
+  PipelineView,
+  TasksView,
+  SettingsView,
+  type CRMDeal,
+  type CRMTask,
+  type WorkspaceSettingsData,
+} from './PipelineAndTasksView';
+import {
+  SmsInboxView,
+  VoiceLedgerView,
+  MarketRadarView,
+  type CRMMessage,
+  type CRMCallLog,
+  type CRMCompetitor,
+} from './Wave2Modules';
 import {
   addCustomer,
-  updateCustomerStatus,
-  logCustomerVisit,
-  addCustomerNote,
-  deleteCustomer,
+  bulkUpdateCustomerStatus,
+  bulkDeleteCustomers,
+  importCustomersBulk,
   logQuickWinBackSms,
   launchSmsCampaign,
   toggleReviewResolved,
   addMenuItem,
   deleteMenuItem,
 } from '../actions';
-
-type Customer = {
-  id: string;
-  full_name: string;
-  phone: string | null;
-  email: string | null;
-  status: string;
-  visit_count: number;
-  total_spent: number;
-  last_visit_at: string;
-  notes: string | null;
-};
-
-type ActivityItem = {
-  id: string;
-  customer_id: string;
-  customer_name: string;
-  activity_type: string;
-  summary: string;
-  created_at: string;
-};
 
 type Review = {
   id: string;
@@ -93,14 +99,31 @@ interface WorkspaceProps {
   businessName: string;
   workspaceId: string;
   ownerEmail: string;
-  customers: Customer[];
-  activities: ActivityItem[];
+  customers: CRMCustomer[];
+  activities: CRMActivity[];
   reviews: Review[];
   menuItems: MenuItem[];
   campaigns: Campaign[];
+  deals: CRMDeal[];
+  tasks: CRMTask[];
+  messages: CRMMessage[];
+  calls: CRMCallLog[];
+  competitors: CRMCompetitor[];
+  settings: WorkspaceSettingsData;
 }
 
-type TabId = 'pulse' | 'crm' | 'reviews' | 'sms' | 'menu';
+type TabId =
+  | 'pulse'
+  | 'crm'
+  | 'pipeline'
+  | 'tasks'
+  | 'inbox'
+  | 'voice'
+  | 'radar'
+  | 'reviews'
+  | 'sms'
+  | 'menu'
+  | 'settings';
 
 const CHART_SERIES = {
   '7D': {
@@ -132,6 +155,12 @@ export default function PortalWorkspace({
   reviews,
   menuItems,
   campaigns,
+  deals,
+  tasks,
+  messages,
+  calls,
+  competitors,
+  settings,
 }: WorkspaceProps) {
   const [activeTab, setActiveTab] = useState<TabId>('pulse');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -141,9 +170,9 @@ export default function PortalWorkspace({
   const [searchQuery, setSearchQuery] = useState('');
   const [segmentFilter, setSegmentFilter] = useState<string>('All');
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [addModalOpen, setAddModalOpen] = useState(false);
-  const [visitAmount, setVisitAmount] = useState('24.50');
-  const [noteDraft, setNoteDraft] = useState('');
+  const csvInputRef = useRef<HTMLInputElement | null>(null);
 
   // Pulse Chart State
   const [timeframe, setTimeframe] = useState<keyof typeof CHART_SERIES>('30D');
@@ -153,9 +182,9 @@ export default function PortalWorkspace({
     `Hey! We miss you at ${businessName}. Show this text today for 15% off your order!`
   );
   const [automations, setAutomations] = useState({
-    winback14d: true,
-    vipReward: true,
-    tuesdaySurge: false,
+    winback14d: settings.auto_winback,
+    vipReward: settings.auto_vip,
+    tuesdaySurge: settings.auto_surge,
   });
 
   // Review Copy Link State
@@ -184,6 +213,8 @@ export default function PortalWorkspace({
   const atRiskCount = customers.filter((c) => c.status === 'At-Risk').length;
   const totalTrackedSpend = customers.reduce((sum, c) => sum + c.total_spent, 0);
   const openReviewsCount = reviews.filter((r) => !r.resolved).length;
+  const openTasksCount = tasks.filter((t) => !t.completed).length;
+  const pipelineTotal = deals.reduce((sum, d) => sum + d.value, 0);
 
   const selectedCustomer = customers.find((c) => c.id === selectedCustomerId) || null;
   const selectedCustomerActivities = activities.filter(
@@ -195,7 +226,8 @@ export default function PortalWorkspace({
     const matchesQuery =
       c.full_name.toLowerCase().includes(q) ||
       (c.phone ?? '').toLowerCase().includes(q) ||
-      (c.email ?? '').toLowerCase().includes(q);
+      (c.email ?? '').toLowerCase().includes(q) ||
+      c.tags.toLowerCase().includes(q);
     const matchesSeg = segmentFilter === 'All' || c.status === segmentFilter;
     return matchesQuery && matchesSeg;
   });
@@ -205,6 +237,130 @@ export default function PortalWorkspace({
     if (reviewFilter === 'resolved') return r.resolved;
     return true;
   });
+
+  // Bulk selection helpers
+  const allFilteredSelected =
+    filteredCustomers.length > 0 &&
+    filteredCustomers.every((c) => selectedIds.includes(c.id));
+
+  const toggleSelectAll = () => {
+    if (allFilteredSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(filteredCustomers.map((c) => c.id));
+    }
+  };
+
+  const toggleSelectOne = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  // CSV Export
+  const handleExportCsv = () => {
+    if (customers.length === 0) {
+      showToast('No customers to export yet.', 'red');
+      return;
+    }
+    const headers = [
+      'full_name',
+      'phone',
+      'email',
+      'status',
+      'visit_count',
+      'total_spent',
+      'loyalty_points',
+      'tags',
+      'source',
+    ];
+    const escapeCell = (val: string | number | null) =>
+      `"${String(val ?? '').replace(/"/g, '""')}"`;
+
+    const csvRows = [
+      headers.join(','),
+      ...customers.map((c) =>
+        [
+          c.full_name,
+          c.phone ?? '',
+          c.email ?? '',
+          c.status,
+          c.visit_count,
+          c.total_spent.toFixed(2),
+          c.loyalty_points,
+          c.tags,
+          c.source,
+        ]
+          .map(escapeCell)
+          .join(',')
+      ),
+    ];
+
+    const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${workspaceId}-customers.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(`Exported ${customers.length} customers to CSV`);
+  };
+
+  // CSV Import
+  const handleImportCsv = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    try {
+      const text = await file.text();
+      const lines = text
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+
+      if (lines.length < 2) {
+        showToast('CSV must include a header row and at least 1 customer.', 'red');
+        return;
+      }
+
+      const headers = lines[0]
+        .split(',')
+        .map((h) => h.replace(/^"|"$/g, '').trim().toLowerCase());
+
+      const nameIdx = headers.findIndex((h) => h === 'full_name' || h === 'name');
+      const phoneIdx = headers.findIndex((h) => h === 'phone' || h === 'mobile');
+      const emailIdx = headers.findIndex((h) => h === 'email');
+      const statusIdx = headers.findIndex((h) => h === 'status' || h === 'segment');
+      const spendIdx = headers.findIndex((h) => h === 'total_spent' || h === 'spend');
+      const tagsIdx = headers.findIndex((h) => h === 'tags');
+
+      if (nameIdx === -1) {
+        showToast('CSV header must include a "full_name" or "name" column.', 'red');
+        return;
+      }
+
+      const parsedRows = lines.slice(1).map((line) => {
+        const cols = line.split(',').map((c) => c.replace(/^"|"$/g, '').trim());
+        return {
+          full_name: cols[nameIdx] || '',
+          phone: phoneIdx >= 0 ? cols[phoneIdx] : undefined,
+          email: emailIdx >= 0 ? cols[emailIdx] : undefined,
+          status: statusIdx >= 0 ? cols[statusIdx] : 'Active',
+          total_spent: spendIdx >= 0 ? Number(cols[spendIdx] || 0) : 0,
+          tags: tagsIdx >= 0 ? cols[tagsIdx] : 'CSV Import',
+        };
+      });
+
+      startTransition(async () => {
+        const result = await importCustomersBulk(parsedRows);
+        showToast(`Imported ${result.imported} customers into Neon CRM`);
+      });
+    } catch {
+      showToast('Failed to parse CSV file.', 'red');
+    } finally {
+      if (csvInputRef.current) csvInputRef.current.value = '';
+    }
+  };
 
   const statusBadge = (status: string) => {
     switch (status) {
@@ -219,9 +375,25 @@ export default function PortalWorkspace({
     }
   };
 
-  const navItems: { id: TabId; label: string; icon: typeof LayoutDashboard; badge?: number; alert?: boolean }[] = [
+  const navItems: {
+    id: TabId;
+    label: string;
+    icon: typeof LayoutDashboard;
+    badge?: number;
+    alert?: boolean;
+  }[] = [
     { id: 'pulse', label: 'Command Pulse', icon: LayoutDashboard },
     { id: 'crm', label: 'Customers CRM', icon: Users, badge: customers.length },
+    { id: 'pipeline', label: 'Deals Pipeline', icon: Briefcase, badge: deals.length || undefined },
+    {
+      id: 'tasks',
+      label: 'Follow-Up Tasks',
+      icon: CheckSquare,
+      badge: openTasksCount > 0 ? openTasksCount : undefined,
+    },
+    { id: 'inbox', label: '2-Way SMS Inbox', icon: MessageSquare, badge: messages.length || undefined },
+    { id: 'voice', label: 'Voice & Calls', icon: PhoneCall, badge: calls.length || undefined },
+    { id: 'radar', label: 'Radar & Yield', icon: Radar, badge: competitors.length || undefined },
     {
       id: 'reviews',
       label: 'Reputation Defense',
@@ -229,14 +401,25 @@ export default function PortalWorkspace({
       badge: openReviewsCount > 0 ? openReviewsCount : undefined,
       alert: openReviewsCount > 0,
     },
-    { id: 'sms', label: 'Retention & SMS', icon: MessageSquare, badge: campaigns.length || undefined },
-    { id: 'menu', label: 'Catalog & Menu', icon: Utensils, badge: menuItems.length || undefined },
+    {
+      id: 'sms',
+      label: 'Retention & SMS',
+      icon: Sparkles,
+      badge: campaigns.length || undefined,
+    },
+    {
+      id: 'menu',
+      label: 'Catalog & Menu',
+      icon: Utensils,
+      badge: menuItems.length || undefined,
+    },
+    { id: 'settings', label: 'Workspace Settings', icon: Settings },
   ];
 
   // Build SVG path points for Pulse chart
   const activeSeries = CHART_SERIES[timeframe];
   const maxVal = Math.max(...activeSeries.values);
- const chartPoints = activeSeries.values.map((val, idx) => {
+  const chartPoints = activeSeries.values.map((val, idx) => {
     const x = 40 + (idx / (activeSeries.values.length - 1)) * 520;
     const y = 170 - (val / maxVal) * 130;
     return { x, y, val, label: activeSeries.labels[idx] };
@@ -249,7 +432,7 @@ export default function PortalWorkspace({
   const formatDate = (iso: string) =>
     new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
-  const SidebarContent = () => (
+  const renderSidebarContent = () => (
     <div className="flex flex-col h-full">
       {/* Brand Header */}
       <div className="p-6 border-b border-white/10">
@@ -270,7 +453,7 @@ export default function PortalWorkspace({
       </div>
 
       {/* Navigation Links */}
-      <nav className="flex-1 p-4 space-y-1.5 overflow-y-auto">
+      <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
         <p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-widest text-gray-500">
           Operating Modules
         </p>
@@ -283,14 +466,14 @@ export default function PortalWorkspace({
                 setActiveTab(id);
                 setMobileNavOpen(false);
               }}
-              className={`w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
+              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
                 isActive
                   ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 shadow-[0_0_20px_rgba(6,182,212,0.12)]'
                   : 'text-gray-400 hover:text-white hover:bg-white/[0.04] border border-transparent'
               }`}
             >
               <span className="flex items-center gap-3">
-                <Icon size={17} className={isActive ? 'text-cyan-400' : 'text-gray-500'} />
+                <Icon size={16} className={isActive ? 'text-cyan-400' : 'text-gray-500'} />
                 <span>{label}</span>
               </span>
               {badge !== undefined && (
@@ -358,7 +541,7 @@ export default function PortalWorkspace({
 
       {/* Desktop Left Sidebar */}
       <aside className="hidden lg:flex lg:w-72 lg:flex-col lg:fixed lg:inset-y-0 bg-[#08080a] border-r border-white/10 z-30">
-        <SidebarContent />
+        {renderSidebarContent()}
       </aside>
 
       {/* Mobile Slide-Over Navigation */}
@@ -385,7 +568,7 @@ export default function PortalWorkspace({
               >
                 <X size={20} />
               </button>
-              <SidebarContent />
+              {renderSidebarContent()}
             </motion.aside>
           </div>
         )}
@@ -407,7 +590,7 @@ export default function PortalWorkspace({
                 {navItems.find((n) => n.id === activeTab)?.label}
               </h1>
               <p className="text-xs text-gray-500 hidden sm:block">
-                {businessName} • Real-time multi-tenant workspace
+                {businessName} • Multi-Tenant Operating Hub
               </p>
             </div>
           </div>
@@ -451,13 +634,19 @@ export default function PortalWorkspace({
 
                 <div className="bg-white/[0.02] border border-white/10 rounded-3xl p-5 hover:border-emerald-500/30 transition-colors">
                   <div className="flex items-center justify-between text-gray-400 text-xs mb-3">
-                    <span className="uppercase tracking-wider font-semibold">Tracked Spend</span>
+                    <span className="uppercase tracking-wider font-semibold">Tracked LTV + Pipeline</span>
                     <DollarSign size={16} className="text-emerald-400" />
                   </div>
                   <p className="text-3xl font-extrabold text-emerald-400">
-                    ${totalTrackedSpend.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    $
+                    {(totalTrackedSpend + pipelineTotal).toLocaleString('en-US', {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })}
                   </p>
-                  <p className="text-xs text-gray-500 mt-1.5">Direct CRM customer value</p>
+                  <p className="text-xs text-gray-500 mt-1.5">
+                    ${pipelineTotal.toLocaleString()} in active deals
+                  </p>
                 </div>
 
                 <div className="bg-white/[0.02] border border-white/10 rounded-3xl p-5 hover:border-amber-500/30 transition-colors">
@@ -495,7 +684,6 @@ export default function PortalWorkspace({
 
               {/* Middle Split: SVG Performance Chart + Live Activity Timeline */}
               <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-                {/* Interactive Growth Chart */}
                 <div className="xl:col-span-8 bg-white/[0.02] border border-white/10 rounded-3xl p-6">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
                     <div>
@@ -536,7 +724,6 @@ export default function PortalWorkspace({
                         </linearGradient>
                       </defs>
 
-                      {/* Grid lines */}
                       {[40, 90, 140, 190].map((y) => (
                         <line
                           key={y}
@@ -549,7 +736,6 @@ export default function PortalWorkspace({
                         />
                       ))}
 
-                      {/* Area fill */}
                       <motion.path
                         key={`area-${timeframe}`}
                         initial={{ opacity: 0 }}
@@ -559,7 +745,6 @@ export default function PortalWorkspace({
                         fill="url(#pulseFill)"
                       />
 
-                      {/* Stroke line */}
                       <motion.path
                         key={`line-${timeframe}`}
                         initial={{ pathLength: 0 }}
@@ -573,7 +758,6 @@ export default function PortalWorkspace({
                         strokeLinejoin="round"
                       />
 
-                      {/* Data nodes & labels */}
                       {chartPoints.map((pt) => (
                         <g key={pt.label}>
                           <circle
@@ -616,11 +800,11 @@ export default function PortalWorkspace({
                     </span>
                     <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-cyan-500/10 border border-cyan-500/20 text-cyan-300 text-xs font-medium">
                       <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
-                      14-Day SMS Loop Active
+                      {settings.winback_days}-Day SMS Loop {settings.auto_winback ? 'Active' : 'Paused'}
                     </span>
                     <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-violet-500/10 border border-violet-500/20 text-violet-300 text-xs font-medium">
                       <span className="w-1.5 h-1.5 rounded-full bg-violet-400" />
-                      {menuItems.length} Live Catalog Items Synced
+                      {openTasksCount} Open Follow-Up Tasks
                     </span>
                   </div>
                 </div>
@@ -638,7 +822,7 @@ export default function PortalWorkspace({
                         Add a customer or send a win-back SMS to populate live CRM activity.
                       </div>
                     ) : (
-                      activities.slice(0, 10).map((act) => (
+                      activities.slice(0, 12).map((act) => (
                         <div
                           key={act.id}
                           className="p-3.5 rounded-2xl bg-black/40 border border-white/5 hover:border-white/15 transition-colors"
@@ -664,8 +848,8 @@ export default function PortalWorkspace({
           {/* ==================== TAB 2: CUSTOMERS CRM ==================== */}
           {activeTab === 'crm' && (
             <div className="space-y-5">
-              {/* Filter & Search Toolbar */}
-              <div className="flex flex-col md:flex-row gap-3 justify-between bg-white/[0.02] border border-white/10 p-4 rounded-2xl">
+              {/* Filter, Search & CSV Toolbar */}
+              <div className="flex flex-col xl:flex-row gap-3 justify-between bg-white/[0.02] border border-white/10 p-4 rounded-2xl">
                 <div className="relative flex-1 max-w-md">
                   <Search
                     className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500"
@@ -674,17 +858,17 @@ export default function PortalWorkspace({
                   <input
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search customers by name, phone, or email..."
+                    placeholder="Search name, phone, email, or tags..."
                     className="w-full bg-black/60 border border-white/10 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500"
                   />
                 </div>
 
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {['All', 'Active', 'VIP', 'At-Risk', 'Needs Follow-Up'].map((seg) => (
                     <button
                       key={seg}
                       onClick={() => setSegmentFilter(seg)}
-                      className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
                         segmentFilter === seg
                           ? 'bg-cyan-500/20 border-cyan-500/40 text-cyan-300'
                           : 'bg-black/40 border-white/10 text-gray-400 hover:text-white'
@@ -693,8 +877,95 @@ export default function PortalWorkspace({
                       {seg}
                     </button>
                   ))}
+
+                  <div className="h-5 w-px bg-white/10 mx-1 hidden sm:block" />
+
+                  <input
+                    ref={csvInputRef}
+                    type="file"
+                    accept=".csv"
+                    onChange={handleImportCsv}
+                    className="hidden"
+                  />
+                  <button
+                    onClick={() => csvInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-gray-300 cursor-pointer"
+                  >
+                    <Upload size={13} />
+                    <span>Import CSV</span>
+                  </button>
+                  <button
+                    onClick={handleExportCsv}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-gray-300 cursor-pointer"
+                  >
+                    <Download size={13} />
+                    <span>Export CSV</span>
+                  </button>
                 </div>
               </div>
+
+              {/* Bulk Actions Bar */}
+              <AnimatePresence>
+                {selectedIds.length > 0 && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    className="bg-cyan-500/10 border border-cyan-500/30 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+                  >
+                    <span className="text-xs font-bold text-cyan-200">
+                      {selectedIds.length} customer{selectedIds.length === 1 ? '' : 's'} selected
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        disabled={isPending}
+                        onClick={() =>
+                          startTransition(async () => {
+                            await bulkUpdateCustomerStatus(selectedIds, 'VIP');
+                            setSelectedIds([]);
+                            showToast('Moved selected customers to VIP');
+                          })
+                        }
+                        className="px-3 py-1.5 rounded-lg bg-violet-500/20 hover:bg-violet-500/30 border border-violet-500/40 text-violet-200 text-xs font-bold cursor-pointer"
+                      >
+                        Mark VIP
+                      </button>
+                      <button
+                        disabled={isPending}
+                        onClick={() =>
+                          startTransition(async () => {
+                            await bulkUpdateCustomerStatus(selectedIds, 'At-Risk');
+                            setSelectedIds([]);
+                            showToast('Moved selected customers to At-Risk');
+                          })
+                        }
+                        className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 text-xs font-bold cursor-pointer"
+                      >
+                        Mark At-Risk
+                      </button>
+                      <button
+                        disabled={isPending}
+                        onClick={() =>
+                          startTransition(async () => {
+                            await bulkDeleteCustomers(selectedIds);
+                            setSelectedIds([]);
+                            showToast('Deleted selected customers', 'red');
+                          })
+                        }
+                        className="px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 border border-red-500/40 text-red-200 text-xs font-bold cursor-pointer"
+                      >
+                        Delete Selected
+                      </button>
+                      <button
+                        onClick={() => setSelectedIds([])}
+                        className="px-2.5 py-1.5 text-xs text-gray-400 hover:text-white cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               {/* Full-Width Customer Directory Table */}
               <div className="bg-white/[0.02] border border-white/10 rounded-3xl overflow-hidden">
@@ -703,7 +974,7 @@ export default function PortalWorkspace({
                     <Users size={32} className="mx-auto text-gray-600 mb-3" />
                     <p className="text-sm font-semibold text-gray-300">No matching customers</p>
                     <p className="text-xs text-gray-500 mt-1 mb-5">
-                      Add your first walk-in or VIP to activate retention tracking.
+                      Add your first walk-in, VIP, or import a CSV list to activate retention tracking.
                     </p>
                     <button
                       onClick={() => setAddModalOpen(true)}
@@ -717,82 +988,118 @@ export default function PortalWorkspace({
                     <table className="w-full text-left border-collapse">
                       <thead>
                         <tr className="border-b border-white/10 text-[11px] uppercase tracking-wider text-gray-500 bg-black/30">
-                          <th className="py-3.5 px-5">Customer</th>
+                          <th className="py-3.5 pl-5 pr-2 w-10">
+                            <input
+                              type="checkbox"
+                              checked={allFilteredSelected}
+                              onChange={toggleSelectAll}
+                              className="accent-cyan-500 w-4 h-4 cursor-pointer"
+                            />
+                          </th>
+                          <th className="py-3.5 px-4">Customer</th>
                           <th className="py-3.5 px-4">Segment</th>
-                          <th className="py-3.5 px-4">Visits</th>
-                          <th className="py-3.5 px-4">Lifetime Spend</th>
-                          <th className="py-3.5 px-4">Last Seen</th>
+                          <th className="py-3.5 px-4">AI Health</th>
+                          <th className="py-3.5 px-4">Visits / Pts</th>
+                          <th className="py-3.5 px-4">Lifetime LTV</th>
                           <th className="py-3.5 px-5 text-right">Actions</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-white/5 text-sm">
-                        {filteredCustomers.map((c) => (
-                          <tr
-                            key={c.id}
-                            onClick={() => {
-                              setSelectedCustomerId(c.id);
-                              setNoteDraft(c.notes || '');
-                            }}
-                            className="hover:bg-white/[0.03] transition-colors cursor-pointer group"
-                          >
-                            <td className="py-4 px-5">
-                              <p className="font-bold text-white group-hover:text-cyan-300 transition-colors">
-                                {c.full_name}
-                              </p>
-                              <p className="text-xs text-gray-500">
-                                {c.phone || 'No phone'} • {c.email || 'No email'}
-                              </p>
-                            </td>
-                            <td className="py-4 px-4">
-                              <span
-                                className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border ${statusBadge(
-                                  c.status
-                                )}`}
-                              >
-                                {c.status}
-                              </span>
-                            </td>
-                            <td className="py-4 px-4 font-mono text-gray-300">{c.visit_count}</td>
-                            <td className="py-4 px-4 font-mono text-emerald-400 font-semibold">
-                              ${c.total_spent.toFixed(2)}
-                            </td>
-                            <td className="py-4 px-4 text-xs text-gray-400">
-                              {formatDate(c.last_visit_at)}
-                            </td>
-                            <td
-                              className="py-4 px-5 text-right"
-                              onClick={(e) => e.stopPropagation()}
+                        {filteredCustomers.map((c) => {
+                          const health = calculateHealthScore(c);
+                          const isChecked = selectedIds.includes(c.id);
+                          return (
+                            <tr
+                              key={c.id}
+                              onClick={() => setSelectedCustomerId(c.id)}
+                              className={`hover:bg-white/[0.03] transition-colors cursor-pointer group ${
+                                isChecked ? 'bg-cyan-500/[0.05]' : ''
+                              }`}
                             >
-                              <div className="inline-flex items-center gap-2">
-                                <button
-                                  disabled={isPending}
-                                  onClick={() =>
-                                    startTransition(async () => {
-                                      await logQuickWinBackSms(
-                                        c.id,
-                                        `Hey ${c.full_name}! We miss you at ${businessName} — show this text for 15% off today.`
-                                      );
-                                      showToast(`Win-back SMS logged for ${c.full_name}`);
-                                    })
-                                  }
-                                  className="inline-flex items-center gap-1.5 bg-cyan-500/15 hover:bg-cyan-500 text-cyan-300 hover:text-black border border-cyan-500/30 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer"
+                              <td
+                                className="py-4 pl-5 pr-2"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={() => toggleSelectOne(c.id)}
+                                  className="accent-cyan-500 w-4 h-4 cursor-pointer"
+                                />
+                              </td>
+                              <td className="py-4 px-4">
+                                <p className="font-bold text-white group-hover:text-cyan-300 transition-colors">
+                                  {c.full_name}
+                                </p>
+                                <p className="text-xs text-gray-500">
+                                  {c.phone || 'No phone'} • {c.email || 'No email'}
+                                </p>
+                              </td>
+                              <td className="py-4 px-4">
+                                <span
+                                  className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border ${statusBadge(
+                                    c.status
+                                  )}`}
                                 >
-                                  <Send size={12} />
-                                  <span>Win-Back</span>
-                                </button>
-                                <button
-                                  onClick={() => {
-                                    setSelectedCustomerId(c.id);
-                                    setNoteDraft(c.notes || '');
-                                  }}
-                                  className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 text-xs font-semibold cursor-pointer"
+                                  {c.status}
+                                </span>
+                              </td>
+                              <td className="py-4 px-4">
+                                <span
+                                  className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${
+                                    health.score >= 75
+                                      ? 'bg-emerald-500/15 text-emerald-300'
+                                      : health.score >= 45
+                                      ? 'bg-amber-500/15 text-amber-300'
+                                      : 'bg-red-500/15 text-red-300'
+                                  }`}
                                 >
-                                  Open
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
+                                  {health.score}/100
+                                </span>
+                              </td>
+                              <td className="py-4 px-4 font-mono text-xs text-gray-300">
+                                <span>{c.visit_count} visits</span>
+                                <span className="text-violet-400 flex items-center gap-1 mt-0.5">
+                                  <Award size={11} />
+                                  {c.loyalty_points} pts
+                                </span>
+                              </td>
+                              <td className="py-4 px-4 font-mono text-emerald-400 font-semibold">
+                                ${c.total_spent.toFixed(2)}
+                              </td>
+                              <td
+                                className="py-4 px-5 text-right"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <div className="inline-flex items-center gap-2">
+                                  <button
+                                    disabled={isPending}
+                                    onClick={() =>
+                                      startTransition(async () => {
+                                        await logQuickWinBackSms(
+                                          c.id,
+                                          `Hey ${c.full_name}! We miss you at ${businessName} — show this text for 15% off today.`
+                                        );
+                                        showToast(`Win-back SMS logged for ${c.full_name}`);
+                                      })
+                                    }
+                                    className="inline-flex items-center gap-1.5 bg-cyan-500/15 hover:bg-cyan-500 text-cyan-300 hover:text-black border border-cyan-500/30 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer"
+                                  >
+                                    <Send size={12} />
+                                    <span>Win-Back</span>
+                                  </button>
+                                  <button
+                                    onClick={() => setSelectedCustomerId(c.id)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/15 text-gray-200 text-xs font-semibold cursor-pointer"
+                                  >
+                                    <Edit3 size={12} />
+                                    <span>Edit</span>
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -801,10 +1108,41 @@ export default function PortalWorkspace({
             </div>
           )}
 
-          {/* ==================== TAB 3: REPUTATION DEFENSE ==================== */}
+          {/* ==================== TAB 3: DEALS PIPELINE ==================== */}
+          {activeTab === 'pipeline' && (
+            <PipelineView deals={deals} customers={customers} onToast={showToast} />
+          )}
+
+          {/* ==================== TAB 4: FOLLOW-UP TASKS ==================== */}
+          {activeTab === 'tasks' && (
+            <TasksView tasks={tasks} customers={customers} onToast={showToast} />
+          )}
+
+          {/* ==================== WAVE 2 TABS: 2-WAY SMS, VOICE, RADAR ==================== */}
+          {activeTab === 'inbox' && (
+            <SmsInboxView
+              customers={customers}
+              messages={messages}
+              businessName={businessName}
+              onToast={showToast}
+            />
+          )}
+
+          {activeTab === 'voice' && (
+            <VoiceLedgerView calls={calls} onToast={showToast} />
+          )}
+
+          {activeTab === 'radar' && (
+            <MarketRadarView
+              competitors={competitors}
+              businessName={businessName}
+              onToast={showToast}
+            />
+          )}
+
+          {/* ==================== TAB 8: REPUTATION DEFENSE ==================== */}
           {activeTab === 'reviews' && (
             <div className="space-y-6">
-              {/* Top Funnel Link Banner */}
               <div className="bg-gradient-to-r from-cyan-500/10 via-white/[0.02] to-violet-500/10 border border-white/10 rounded-3xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
                   <span className="text-[11px] font-bold uppercase tracking-wider text-cyan-400">
@@ -831,7 +1169,6 @@ export default function PortalWorkspace({
                 </button>
               </div>
 
-              {/* Filter Pills */}
               <div className="flex gap-2">
                 {(['all', 'open', 'resolved'] as const).map((f) => (
                   <button
@@ -843,12 +1180,17 @@ export default function PortalWorkspace({
                         : 'bg-white/[0.02] border-white/10 text-gray-400 hover:text-white'
                     }`}
                   >
-                    {f} ({f === 'all' ? reviews.length : f === 'open' ? openReviewsCount : reviews.length - openReviewsCount})
+                    {f} (
+                    {f === 'all'
+                      ? reviews.length
+                      : f === 'open'
+                      ? openReviewsCount
+                      : reviews.length - openReviewsCount}
+                    )
                   </button>
                 ))}
               </div>
 
-              {/* Reviews List */}
               <div className="space-y-3">
                 {filteredReviews.length === 0 ? (
                   <div className="bg-white/[0.02] border border-white/10 rounded-3xl p-12 text-center text-sm text-gray-500">
@@ -886,7 +1228,9 @@ export default function PortalWorkspace({
                         onClick={() =>
                           startTransition(async () => {
                             await toggleReviewResolved(r.id, !r.resolved);
-                            showToast(r.resolved ? 'Marked review as open' : 'Review marked resolved');
+                            showToast(
+                              r.resolved ? 'Marked review as open' : 'Review marked resolved'
+                            );
                           })
                         }
                         className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer shrink-0 ${
@@ -905,21 +1249,20 @@ export default function PortalWorkspace({
             </div>
           )}
 
-          {/* ==================== TAB 4: RETENTION & SMS LOOPS ==================== */}
+          {/* ==================== TAB 9: RETENTION & SMS LOOPS ==================== */}
           {activeTab === 'sms' && (
             <div className="space-y-6">
-              {/* Autonomous Trigger Switches */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {[
                   {
                     key: 'winback14d' as const,
-                    title: '14-Day Inactive Win-Back',
-                    desc: 'Automatically texts regulars who have not visited in 14 days.',
+                    title: `${settings.winback_days}-Day Inactive Win-Back`,
+                    desc: `Automatically texts regulars who have not visited in ${settings.winback_days} days.`,
                   },
                   {
                     key: 'vipReward' as const,
-                    title: '5th-Visit VIP Black Card',
-                    desc: 'Unlocks VIP tier & sends reward text on visit #5.',
+                    title: `Visit #${settings.vip_threshold} VIP Black Card`,
+                    desc: `Unlocks VIP tier & sends reward text on visit #${settings.vip_threshold}.`,
                   },
                   {
                     key: 'tuesdaySurge' as const,
@@ -941,9 +1284,7 @@ export default function PortalWorkspace({
                         <button
                           onClick={() => {
                             setAutomations((prev) => ({ ...prev, [rule.key]: !prev[rule.key] }));
-                            showToast(
-                              `${rule.title} ${!enabled ? 'activated' : 'paused'}`
-                            );
+                            showToast(`${rule.title} ${!enabled ? 'activated' : 'paused'}`);
                           }}
                           className={`w-11 h-6 rounded-full transition-colors p-0.5 cursor-pointer shrink-0 ${
                             enabled ? 'bg-cyan-500' : 'bg-white/15'
@@ -968,7 +1309,6 @@ export default function PortalWorkspace({
                 })}
               </div>
 
-              {/* Composer + Live iPhone Preview */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 <div className="lg:col-span-7 bg-white/[0.02] border border-white/10 rounded-3xl p-6">
                   <div className="flex items-center gap-2 mb-1">
@@ -976,7 +1316,7 @@ export default function PortalWorkspace({
                     <h2 className="text-lg font-bold">Broadcast SMS Campaign</h2>
                   </div>
                   <p className="text-xs text-gray-400 mb-5">
-                    Target any live CRM segment and log delivery history instantly.
+                    Target opted-in CRM segments and log delivery history instantly.
                   </p>
 
                   <form
@@ -1038,7 +1378,6 @@ export default function PortalWorkspace({
                 </div>
               </div>
 
-              {/* Campaign History */}
               <div className="bg-white/[0.02] border border-white/10 rounded-3xl p-6">
                 <h2 className="text-base font-bold mb-4">Sent Campaign History</h2>
                 {campaigns.length === 0 ? (
@@ -1067,10 +1406,9 @@ export default function PortalWorkspace({
             </div>
           )}
 
-          {/* ==================== TAB 5: CATALOG & MENU SYNC ==================== */}
+          {/* ==================== TAB 10: CATALOG & MENU SYNC ==================== */}
           {activeTab === 'menu' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              {/* Add Item Form */}
               <div className="lg:col-span-4 bg-white/[0.02] border border-white/10 rounded-3xl p-6 h-fit">
                 <h2 className="text-lg font-bold mb-1">Add Catalog Item</h2>
                 <p className="text-xs text-gray-400 mb-5">
@@ -1107,7 +1445,6 @@ export default function PortalWorkspace({
                 </form>
               </div>
 
-              {/* Live Menu Grid */}
               <div className="lg:col-span-8 bg-white/[0.02] border border-white/10 rounded-3xl p-6">
                 <div className="flex items-center justify-between mb-4">
                   <h2 className="text-lg font-bold">Live Synced Menu ({menuItems.length})</h2>
@@ -1154,6 +1491,11 @@ export default function PortalWorkspace({
               </div>
             </div>
           )}
+
+          {/* ==================== TAB 11: WORKSPACE SETTINGS ==================== */}
+          {activeTab === 'settings' && (
+            <SettingsView settings={settings} onToast={showToast} />
+          )}
         </main>
       </div>
 
@@ -1172,7 +1514,7 @@ export default function PortalWorkspace({
               initial={{ opacity: 0, scale: 0.95, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 12 }}
-              className="relative w-full max-w-md bg-[#0b0b0e] border border-white/15 rounded-3xl p-6 shadow-2xl z-10"
+              className="relative w-full max-w-md bg-[#0b0b0e] border border-white/15 rounded-3xl p-6 shadow-2xl z-10 max-h-[90vh] overflow-y-auto"
             >
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-lg font-bold">Add Customer to CRM</h2>
@@ -1233,6 +1575,28 @@ export default function PortalWorkspace({
                     className="bg-black/60 border border-white/10 rounded-xl px-3.5 py-3 text-sm text-white focus:outline-none focus:border-cyan-500"
                   />
                 </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <input
+                    name="tags"
+                    placeholder="Tags (e.g. Catering, Oat Milk)"
+                    className="bg-black/60 border border-white/10 rounded-xl px-3.5 py-3 text-sm text-white focus:outline-none focus:border-cyan-500"
+                  />
+                  <select
+                    name="source"
+                    defaultValue="Manual"
+                    className="bg-black/60 border border-white/10 rounded-xl px-3.5 py-3 text-sm text-gray-200 focus:outline-none focus:border-cyan-500"
+                  >
+                    <option value="Manual">Manual Entry</option>
+                    <option value="Walk-In QR">Walk-In QR</option>
+                    <option value="Web Storefront">Web Storefront</option>
+                    <option value="Clover POS">Clover / Square POS</option>
+                  </select>
+                </div>
+                <input
+                  name="birthday"
+                  type="date"
+                  className="w-full bg-black/60 border border-white/10 rounded-xl px-4 py-3 text-sm text-gray-300 focus:outline-none focus:border-cyan-500"
+                />
                 <textarea
                   name="notes"
                   rows={2}
@@ -1251,213 +1615,17 @@ export default function PortalWorkspace({
         )}
       </AnimatePresence>
 
-      {/* ==================== CUSTOMER DETAIL SLIDE-OVER DRAWER ==================== */}
+      {/* ==================== CUSTOMER 360° & ACCOUNT EDITOR DRAWER ==================== */}
       <AnimatePresence>
         {selectedCustomer && (
-          <div className="fixed inset-0 z-[110] flex justify-end">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setSelectedCustomerId(null)}
-              className="fixed inset-0 bg-black/70 backdrop-blur-sm"
-            />
-            <motion.div
-              initial={{ x: '100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '100%' }}
-              transition={{ type: 'spring', damping: 28, stiffness: 280 }}
-              className="relative w-full max-w-md bg-[#0a0a0d] border-l border-white/15 h-full z-10 flex flex-col overflow-hidden"
-            >
-              {/* Drawer Header */}
-              <div className="p-6 border-b border-white/10 flex items-start justify-between gap-4">
-                <div>
-                  <div className="flex items-center gap-2.5">
-                    <h2 className="text-xl font-bold">{selectedCustomer.full_name}</h2>
-                    <span
-                      className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${statusBadge(
-                        selectedCustomer.status
-                      )}`}
-                    >
-                      {selectedCustomer.status}
-                    </span>
-                  </div>
-                  <div className="flex flex-col gap-1 mt-2 text-xs text-gray-400">
-                    <span className="flex items-center gap-2">
-                      <Phone size={12} className="text-gray-500" />
-                      {selectedCustomer.phone || 'No phone on file'}
-                    </span>
-                    <span className="flex items-center gap-2">
-                      <Mail size={12} className="text-gray-500" />
-                      {selectedCustomer.email || 'No email on file'}
-                    </span>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setSelectedCustomerId(null)}
-                  className="p-1.5 text-gray-400 hover:text-white cursor-pointer"
-                >
-                  <X size={20} />
-                </button>
-              </div>
-
-              {/* Drawer Body */}
-              <div className="flex-1 overflow-y-auto p-6 space-y-6">
-                {/* Quick Stats */}
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="bg-white/[0.03] border border-white/10 rounded-2xl p-4">
-                    <p className="text-[10px] uppercase tracking-wider text-gray-500">Total Visits</p>
-                    <p className="text-2xl font-extrabold mt-1">{selectedCustomer.visit_count}</p>
-                    <p className="text-[10px] text-cyan-400 mt-1">
-                      {selectedCustomer.visit_count >= 5
-                        ? 'VIP Milestone Reached'
-                        : `${5 - selectedCustomer.visit_count} more for VIP`}
-                    </p>
-                  </div>
-                  <div className="bg-white/[0.03] border border-white/10 rounded-2xl p-4">
-                    <p className="text-[10px] uppercase tracking-wider text-gray-500">Lifetime Spend</p>
-                    <p className="text-2xl font-extrabold text-emerald-400 mt-1">
-                      ${selectedCustomer.total_spent.toFixed(2)}
-                    </p>
-                    <p className="text-[10px] text-gray-500 mt-1">
-                      Last visit: {formatDate(selectedCustomer.last_visit_at)}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Log New Visit + Order */}
-                <div className="bg-white/[0.02] border border-white/10 rounded-2xl p-4 space-y-3">
-                  <p className="text-xs font-bold text-gray-300">Log Visit & Order Spend</p>
-                  <div className="flex gap-2">
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      value={visitAmount}
-                      onChange={(e) => setVisitAmount(e.target.value)}
-                      placeholder="Order $"
-                      className="flex-1 bg-black/60 border border-white/10 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
-                    />
-                    <button
-                      disabled={isPending}
-                      onClick={() =>
-                        startTransition(async () => {
-                          await logCustomerVisit(selectedCustomer.id, Number(visitAmount || 0));
-                          showToast(`Visit logged for ${selectedCustomer.full_name}`);
-                        })
-                      }
-                      className="bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-xs px-4 py-2 rounded-xl cursor-pointer"
-                    >
-                      + Log Visit
-                    </button>
-                  </div>
-                </div>
-
-                {/* Status Switcher & Quick Win-Back */}
-                <div className="grid grid-cols-2 gap-3">
-                  <select
-                    disabled={isPending}
-                    value={selectedCustomer.status}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      startTransition(async () => {
-                        await updateCustomerStatus(selectedCustomer.id, val);
-                        showToast(`Updated segment to ${val}`);
-                      });
-                    }}
-                    className="bg-black/60 border border-white/10 rounded-xl px-3 py-2.5 text-xs text-gray-200 focus:outline-none focus:border-cyan-500"
-                  >
-                    <option value="Active">Active</option>
-                    <option value="VIP">VIP</option>
-                    <option value="At-Risk">At-Risk</option>
-                    <option value="Needs Follow-Up">Needs Follow-Up</option>
-                  </select>
-
-                  <button
-                    disabled={isPending}
-                    onClick={() =>
-                      startTransition(async () => {
-                        await logQuickWinBackSms(
-                          selectedCustomer.id,
-                          `Hey ${selectedCustomer.full_name}! We miss you at ${businessName} — show this text for 15% off today.`
-                        );
-                        showToast('Win-back SMS logged');
-                      })
-                    }
-                    className="flex items-center justify-center gap-1.5 bg-cyan-500/15 hover:bg-cyan-500 text-cyan-300 hover:text-black border border-cyan-500/30 rounded-xl text-xs font-bold transition-all cursor-pointer"
-                  >
-                    <Send size={13} />
-                    <span>Send Win-Back</span>
-                  </button>
-                </div>
-
-                {/* Notes Editor */}
-                <div className="space-y-2">
-                  <label className="text-xs font-bold text-gray-300">Customer Notes</label>
-                  <textarea
-                    rows={2}
-                    value={noteDraft}
-                    onChange={(e) => setNoteDraft(e.target.value)}
-                    placeholder="Dietary notes, usual order, VIP preferences..."
-                    className="w-full bg-black/60 border border-white/10 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-cyan-500"
-                  />
-                  <button
-                    disabled={isPending}
-                    onClick={() =>
-                      startTransition(async () => {
-                        await addCustomerNote(selectedCustomer.id, noteDraft);
-                        showToast('Customer note saved');
-                      })
-                    }
-                    className="bg-white/10 hover:bg-white/20 text-white text-xs font-semibold px-4 py-2 rounded-xl cursor-pointer"
-                  >
-                    Save Note
-                  </button>
-                </div>
-
-                {/* Per-Customer Timeline */}
-                <div>
-                  <p className="text-xs font-bold text-gray-300 mb-3">Interaction Timeline</p>
-                  <div className="space-y-2.5">
-                    {selectedCustomerActivities.length === 0 ? (
-                      <p className="text-xs text-gray-500">No logged events yet.</p>
-                    ) : (
-                      selectedCustomerActivities.map((act) => (
-                        <div
-                          key={act.id}
-                          className="p-3 rounded-xl bg-black/50 border border-white/5"
-                        >
-                          <div className="flex justify-between items-center text-[10px] text-gray-500 mb-1">
-                            <span className="font-bold text-cyan-400">{act.activity_type}</span>
-                            <span>{formatDate(act.created_at)}</span>
-                          </div>
-                          <p className="text-xs text-gray-300">{act.summary}</p>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Drawer Footer */}
-              <div className="p-4 border-t border-white/10">
-                <button
-                  disabled={isPending}
-                  onClick={() =>
-                    startTransition(async () => {
-                      await deleteCustomer(selectedCustomer.id);
-                      setSelectedCustomerId(null);
-                      showToast('Customer removed from CRM', 'red');
-                    })
-                  }
-                  className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 text-xs font-bold transition-colors cursor-pointer"
-                >
-                  <Trash2 size={14} />
-                  <span>Delete Customer Record</span>
-                </button>
-              </div>
-            </motion.div>
-          </div>
+          <CustomerEditDrawer
+            customer={selectedCustomer}
+            activities={selectedCustomerActivities}
+            businessName={businessName}
+            vipThreshold={settings.vip_threshold}
+            onClose={() => setSelectedCustomerId(null)}
+            onToast={showToast}
+          />
         )}
       </AnimatePresence>
     </div>
