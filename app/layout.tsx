@@ -1,13 +1,26 @@
-import './globals.css';
-import type { Metadata } from 'next';
-import { ModalProvider } from './context/ModalContext';
-import AuditModal from './components/AuditModal';
-import SidePanel from './components/SidePanel';
-import RouteResetGuard from './components/RouteResetGuard';
+import "./globals.css";
+import type { Metadata } from "next";
+import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
+import { ModalProvider } from "./context/ModalContext";
+import AuditModal from "./components/AuditModal";
+import SidePanel from "./components/SidePanel";
+import RouteResetGuard from "./components/RouteResetGuard";
+
+const jakartaSans = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  variable: "--font-jakarta-sans",
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  variable: "--font-jetbrains-mono",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
-  title: 'Netavise | Digital Services for Local Business',
-  description: 'We give great local businesses a digital presence.',
+  title: "Netavise | Digital Services for Local Business",
+  description: "We give great local businesses a digital presence.",
 };
 
 export default function RootLayout({
@@ -16,8 +29,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className="scroll-smooth scroll-pt-28" suppressHydrationWarning>
-      <body className="bg-[#050505] text-white antialiased" suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`${jakartaSans.variable} ${jetbrainsMono.variable} scroll-smooth scroll-pt-28`}
+      suppressHydrationWarning
+    >
+      <body className="font-sans bg-[#050505] text-white antialiased" suppressHydrationWarning>
         <RouteResetGuard />
         <ModalProvider>
           {children}

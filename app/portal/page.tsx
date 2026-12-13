@@ -1,6 +1,7 @@
 import { neon } from '@neondatabase/serverless';
 import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth';
+import { PortalThemeProvider } from './components/PortalThemeProvider';
 import PortalWorkspace from './components/PortalWorkspace';
 
 export default async function ClientPortal() {
@@ -159,21 +160,23 @@ export default async function ClientPortal() {
   };
 
   return (
-    <PortalWorkspace
-      businessName={String(client.business_name)}
-      workspaceId={String(client.workspace_id)}
-      ownerEmail={String(client.owner_email)}
-      customers={customers}
-      activities={activities}
-      reviews={reviews}
-      menuItems={menuItems}
-      campaigns={campaigns}
-      deals={deals}
-      tasks={tasks}
-      messages={messages}
-      calls={calls}
-      competitors={competitors}
-      settings={settings}
-    />
+    <PortalThemeProvider>
+      <PortalWorkspace
+        businessName={String(client.business_name)}
+        workspaceId={String(client.workspace_id)}
+        ownerEmail={String(client.owner_email)}
+        customers={customers}
+        activities={activities}
+        reviews={reviews}
+        menuItems={menuItems}
+        campaigns={campaigns}
+        deals={deals}
+        tasks={tasks}
+        messages={messages}
+        calls={calls}
+        competitors={competitors}
+        settings={settings}
+      />
+    </PortalThemeProvider>
   );
 }
