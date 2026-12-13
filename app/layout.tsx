@@ -41,6 +41,21 @@ export default function RootLayout({
           <AuditModal />
           <SidePanel />
         </ModalProvider>
+
+        <script
+  type="application/ld+json"
+  dangerouslySetInnerHTML={{
+    __html: JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'ProfessionalService',
+      name: 'Netavise',
+      url: 'https://netavise.com',
+      areaServed: 'Freeport, NY',
+      description:
+        'Digital presence, review routing, CRM hosting, and back-office automation for local businesses.',
+    }),
+  }}
+/>
       </body>
     </html>
   );
