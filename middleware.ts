@@ -1,12 +1,25 @@
-import { clerkMiddleware } from "@clerk/nextjs/server";
+import { NextResponse } from 'next/server';
+import type { NextRequest } from 'next/server';
+import { SESSION_COOKIE, verifySessionToken } from './lib/session';
 
-export default clerkMiddleware();
+export async function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  const token = request.cookies.get(SESSION_COOKIE)?.value;
+  const session = token ? await verifySessionToken(token) : null;
+
+  // Protect /portal routes
+  if (pathname.startsWith('/portal') && !session) {
+    return NextResponse.redirect(new URL('/login', request.url));
+  }
+
+  // If already logged in, skip /login and go straight to /portal
+  if (pathname === '/login' && session) {
+    return NextResponse.redirect(new URL('/portal', request.url));
+  }
+
+  return NextResponse.next();
+}
 
 export const config = {
-  matcher: [
-    // Skip Next.js internals and all static files, unless found in search params
-    "/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)",
-    // Always run for API routes
-    "/(api|trpc)(.*)",
-  ],
+  matcher: ['/portal/:path*', '/login'],
 };
